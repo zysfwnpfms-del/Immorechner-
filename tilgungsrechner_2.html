@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Immobilien Tilgungsrechner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,sans-serif;background:#f5f5f3;color:#1a1a18;min-height:100vh;padding:1.5rem}
+  h1{font-size:20px;font-weight:500;margin-bottom:1.5rem;color:#1a1a18}
+  .card{background:#fff;border:0.5px solid rgba(0,0,0,0.12);border-radius:12px;padding:1.25rem;margin-bottom:1rem}
+  .section-title{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:#888;margin:1rem 0 .5rem;border-bottom:0.5px solid rgba(0,0,0,0.1);padding-bottom:4px}
+  .grid-inputs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:.5rem}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:12px;color:#666}
+  .field input{height:32px;font-size:13px;padding:0 8px;border:0.5px solid rgba(0,0,0,0.15);border-radius:8px;background:#fff;color:#1a1a18;width:100%}
+  .field input:focus{outline:none;border-color:rgba(0,0,0,0.4)}
+  .row-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:1rem 0}
+  .btn{height:36px;padding:0 20px;border:0.5px solid rgba(0,0,0,0.2);border-radius:8px;background:#fff;color:#1a1a18;cursor:pointer;font-size:13px;font-weight:500;transition:background .15s}
+  .btn:hover{background:#f0f0ee}
+  .btn-primary{background:#1a1a18;color:#fff;border-color:#1a1a18}
+  .btn-primary:hover{background:#333}
+  .formula{font-size:12px;color:#666;background:#f5f5f3;padding:.6rem 1rem;border-radius:8px;margin-bottom:.75rem;line-height:1.7}
+  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:1rem 0}
+  .metric{background:#f5f5f3;border-radius:8px;padding:.75rem 1rem}
+  .metric .lbl{font-size:11px;color:#888;margin-bottom:4px}
+  .metric .val{font-size:17px;font-weight:500;color:#1a1a18}
+  .metric .val.pos{color:#0F6E56}
+  .metric .val.neg{color:#A32D2D}
+  .chart-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:1rem}
+  .chart-box{background:#fff;border:0.5px solid rgba(0,0,0,0.1);border-radius:12px;padding:1rem}
+  .chart-box h3{font-size:12px;color:#888;margin-bottom:.5rem;font-weight:500}
+  .tbl-outer{overflow-x:auto;-webkit-overflow-scrolling:touch;border:0.5px solid rgba(0,0,0,0.1);border-radius:12px;margin-top:1rem}
+  .tbl-wrap{max-height:460px;overflow-y:auto}
+  table{width:100%;min-width:900px;border-collapse:collapse;font-size:12px;table-layout:auto}
+  thead th{background:#f5f5f3;padding:7px 10px;text-align:right;font-weight:500;font-size:11px;color:#888;position:sticky;top:0;white-space:nowrap;border-bottom:0.5px solid rgba(0,0,0,0.1)}
+  thead th:first-child{text-align:center;min-width:54px}
+  tbody tr:hover{background:#fafaf8}
+  tbody td{padding:5px 10px;text-align:right;border-bottom:0.5px solid rgba(0,0,0,0.06);color:#1a1a18;white-space:nowrap}
+  tbody td:first-child{text-align:center;color:#888}
+  .scroll-hint{display:none;font-size:11px;color:#aaa;text-align:center;padding:4px 0}
+  @media(max-width:640px){.scroll-hint{display:block}}
+  .pos-cf{color:#0F6E56}
+  .neg-cf{color:#A32D2D}
+  .pagi{display:flex;gap:6px;align-items:center;margin-top:.75rem;flex-wrap:wrap}
+  .pagi button{height:28px;min-width:28px;padding:0 8px;font-size:12px;border:0.5px solid rgba(0,0,0,0.15);border-radius:8px;background:#fff;color:#1a1a18;cursor:pointer}
+  .pagi button:disabled{opacity:.4;cursor:default}
+  .pagi span{font-size:12px;color:#888}
+  .pagi select{height:28px;font-size:12px;border:0.5px solid rgba(0,0,0,0.15);border-radius:8px;background:#fff;color:#1a1a18;padding:0 4px}
+  .legend{display:flex;gap:16px;font-size:11px;color:#888;margin-top:6px}
+  .legend span{display:flex;align-items:center;gap:4px}
+  .legend-line{width:10px;height:3px;display:inline-block}
+  @media(max-width:640px){
+    .chart-wrap{grid-template-columns:1fr}
+    .summary-grid{grid-template-columns:1fr 1fr}
+    body{padding:.75rem}
+  }
+</style>
+</head>
+<body>
+<h1>Immobilien Tilgungsplan &amp; Cashflow</h1>
+
+<div class="card">
+  <div class="section-title">Darlehen &amp; Kaufpreis</div>
+  <div class="grid-inputs" id="inputs-a"></div>
+  <div class="section-title">Rendite &amp; Miete</div>
+  <div class="grid-inputs" id="inputs-b"></div>
+  <div class="section-title">Sondertilgung &amp; Steuern</div>
+  <div class="grid-inputs" id="inputs-c"></div>
+  <div class="section-title">Zinsänderungen</div>
+  <div class="field" style="max-width:420px;margin-bottom:1rem">
+    <label>Zinsänderungen (z.B. 24:3.5, 60:4.0)</label>
+    <input id="zins_aenderungen" placeholder="Monat:Zinssatz, ...">
+  </div>
+  <div class="formula">
+    <strong>Cashflow</strong> = Miete − Rate − Sondertilgung − nicht umlagef. Kosten − Steuer<br>
+    <strong>Steuer</strong> = (Miete − Zinsen − AfA − nicht umlagef. Kosten) × Steuersatz
+  </div>
+  <div class="row-actions">
+    <button class="btn btn-primary" onclick="berechnen()">Berechnen</button>
+    <button class="btn" onclick="exportCSV()">CSV exportieren</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="summary-grid" id="summary"></div>
+  <div class="chart-wrap" id="charts"></div>
+</div>
+
+<div class="card" id="tbl-card" style="display:none">
+  <p class="scroll-hint">← Tabelle seitlich scrollen →</p>
+  <div class="tbl-outer">
+    <div class="tbl-wrap">
+      <table id="main-table">
+        <thead><tr id="thead-row"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="pagi" id="pagi"></div>
+</div>
+
+<script>
+const FIELDS = [
+  {id:'immobilienwert_start',label:'Marktwert Start (€)',val:'210000',group:'a'},
+  {id:'kaufpreis',label:'Kaufpreis (€)',val:'195000',group:'a'},
+  {id:'kaufnebenkosten',label:'Kaufnebenkosten (€)',val:'16000',group:'a'},
+  {id:'eigenkapital',label:'Eigenkapital (€)',val:'36000',group:'a'},
+  {id:'zins_pa',label:'Zinssatz (% p.a.)',val:'4.4',group:'a'},
+  {id:'tilgung_pa',label:'Tilgung (% p.a.)',val:'2.0',group:'a'},
+  {id:'afa_basis',label:'Gebäudeanteil AfA (€)',val:'140000',group:'b'},
+  {id:'afa_prozent',label:'AfA Satz (%)',val:'2.0',group:'b'},
+  {id:'wertsteigerung_pa',label:'Wertsteigerung (% p.a.)',val:'2.0',group:'b'},
+  {id:'miete',label:'Mieteinnahmen monatl. (€)',val:'900',group:'b'},
+  {id:'mietsteigerung_pa',label:'Mietsteigerung (% p.a.)',val:'1.0',group:'b'},
+  {id:'steuersatz',label:'Steuersatz (%)',val:'42',group:'b'},
+  {id:'kosten_nicht_umlage',label:'Nicht umlagef. Kosten (€/M)',val:'100',group:'c'},
+  {id:'sondertilgung',label:'Jährl. Sondertilgung (€)',val:'1000',group:'c'},
+  {id:'monat_sondertilgung',label:'Monat Sondertilgung (1-12)',val:'12',group:'c'},
+];
+
+['a','b','c'].forEach(g=>{
+  const cont=document.getElementById('inputs-'+g);
+  FIELDS.filter(f=>f.group===g).forEach(f=>{
+    const d=document.createElement('div');d.className='field';
+    d.innerHTML=`<label>${f.label}</label><input id="${f.id}" value="${f.val}">`;
+    cont.appendChild(d);
+  });
+});
+
+function gf(id){return parseFloat(document.getElementById(id).value.replace(',','.'))||0;}
+
+let planData=[];
+let chartCf=null,chartRest=null;
+const PAGE=12;let page=0;
+
+const COLS=['Monat','Miete','Rate','Zins','Tilgung','Sondertilg.','Cashflow','Kum. CF','Restschuld','Immo-Wert','Netto-Verm.','Gesamtgewinn'];
+
+function fmt(n){return n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtK(n){return (n/1000).toFixed(1)+'k';}
+
+function berechnen(){
+  const kaufpreis=gf('kaufpreis'),nk=gf('kaufnebenkosten'),ek=gf('eigenkapital');
+  const darlehen=kaufpreis+nk-ek;
+  let zins_pa=gf('zins_pa'),tilgung_pa=gf('tilgung_pa');
+  const afa_basis=gf('afa_basis'),afa_prozent=gf('afa_prozent');
+  const wertsteigerung_pa=gf('wertsteigerung_pa');
+  let miete=gf('miete');
+  const mietsteigerung_pa=gf('mietsteigerung_pa'),steuersatz=gf('steuersatz');
+  const kosten=gf('kosten_nicht_umlage'),sondert=gf('sondertilgung');
+  const monat_st=parseInt(document.getElementById('monat_sondertilgung').value)||12;
+  const marktwert_start=gf('immobilienwert_start');
+
+  const za={};
+  const zaStr=document.getElementById('zins_aenderungen').value;
+  if(zaStr)zaStr.split(',').forEach(p=>{if(p.includes(':')){const[m,z]=p.split(':');za[parseInt(m.trim())]=parseFloat(z.trim());}});
+
+  let restschuld=darlehen;
+  let immowert=marktwert_start;
+  const monatliche_rate=darlehen*((zins_pa/100)+(tilgung_pa/100))/12;
+  const monatliche_afa=(afa_basis*(afa_prozent/100))/12;
+  const wert_faktor=(1+wertsteigerung_pa/100)**(1/12);
+  let kredit_getilgt=false,total_st=0,kum_cf=0;
+  planData=[];
+
+  for(let m=1;m<=360;m++){
+    if(m>1&&(m-1)%12===0)miete*=(1+mietsteigerung_pa/100);
+    if(za[m]!==undefined)zins_pa=za[m];
+    let zinsanteil=0,rate=0,tilgung=0,st_m=0;
+    if(!kredit_getilgt){
+      zinsanteil=restschuld*(zins_pa/100/12);
+      rate=Math.min(monatliche_rate,restschuld+zinsanteil);
+      tilgung=rate-zinsanteil;
+      restschuld-=tilgung;
+      if(sondert>0&&(m%12===monat_st%12)&&restschuld>0){
+        st_m=Math.min(sondert,restschuld);
+        restschuld-=st_m;total_st+=st_m;
+      }
+      if(restschuld<0.01){restschuld=0;kredit_getilgt=true;}
+    }
+    const stl_erg=miete-zinsanteil-monatliche_afa-kosten;
+    const steuer=stl_erg*(steuersatz/100);
+    const cf=miete-rate-st_m-kosten-steuer;
+    immowert*=wert_faktor;
+    const nettoverm=immowert-restschuld;
+    kum_cf+=cf;
+    const gesamtgew=nettoverm+kum_cf-ek;
+    planData.push({m,miete,rate,zinsanteil,tilgung,st_m,cf,kum_cf,restschuld,immowert,nettoverm,gesamtgew});
+  }
+
+  const last=planData[planData.length-1];
+  const total_cf=planData.reduce((s,r)=>s+r.cf,0);
+  const endwert=last.nettoverm+total_cf;
+  const gewinn=endwert-ek;
+  const roe_total=ek>0?gewinn/ek*100:0;
+  let roe_pa=0;
+  try{roe_pa=ek>0?((endwert/ek)**(1/30)-1)*100:0;}catch(e){}
+
+  document.getElementById('summary').innerHTML=[
+    {l:'Darlehen',v:fmt(darlehen)+' €',cls:''},
+    {l:'Kum. Cashflow',v:fmt(total_cf)+' €',cls:total_cf>=0?'pos':'neg'},
+    {l:'Sondertilgung',v:fmt(total_st)+' €',cls:''},
+    {l:'End-Nettovermögen',v:fmt(last.nettoverm)+' €',cls:last.nettoverm>=0?'pos':'neg'},
+    {l:'Gewinn',v:fmt(gewinn)+' €',cls:gewinn>=0?'pos':'neg'},
+    {l:'RoE gesamt',v:roe_total.toFixed(1)+'%',cls:roe_total>=0?'pos':'neg'},
+    {l:'RoE p.a.',v:roe_pa.toFixed(2)+'%',cls:roe_pa>=0?'pos':'neg'},
+  ].map(x=>`<div class="metric"><div class="lbl">${x.l}</div><div class="val ${x.cls}">${x.v}</div></div>`).join('');
+
+  renderCharts();
+  page=0;renderTable();
+  document.getElementById('tbl-card').style.display='';
+}
+
+function renderTable(){
+  document.getElementById('thead-row').innerHTML=COLS.map(c=>`<th>${c}</th>`).join('');
+  const tbody=document.getElementById('tbody');
+  const start=page*PAGE,end=Math.min(start+PAGE,planData.length);
+  tbody.innerHTML=planData.slice(start,end).map(r=>`<tr>
+    <td>${r.m}</td>
+    <td>${fmt(r.miete)}</td>
+    <td>${fmt(r.rate)}</td>
+    <td>${fmt(r.zinsanteil)}</td>
+    <td>${fmt(r.tilgung)}</td>
+    <td>${r.st_m>0?fmt(r.st_m):'—'}</td>
+    <td class="${r.cf>=0?'pos-cf':'neg-cf'}">${fmt(r.cf)}</td>
+    <td class="${r.kum_cf>=0?'pos-cf':'neg-cf'}">${fmt(r.kum_cf)}</td>
+    <td>${fmt(r.restschuld)}</td>
+    <td>${fmt(r.immowert)}</td>
+    <td>${fmt(r.nettoverm)}</td>
+    <td>${fmt(r.gesamtgew)}</td>
+  </tr>`).join('');
+  renderPagi();
+}
+
+function renderPagi(){
+  const total=Math.ceil(planData.length/PAGE);
+  document.getElementById('pagi').innerHTML=`
+    <button onclick="goPage(0)" ${page===0?'disabled':''}>«</button>
+    <button onclick="goPage(${page-1})" ${page===0?'disabled':''}>‹</button>
+    <span>Seite ${page+1} / ${total} (${planData.length} Monate)</span>
+    <button onclick="goPage(${page+1})" ${page===total-1?'disabled':''}>›</button>
+    <button onclick="goPage(${total-1})" ${page===total-1?'disabled':''}>»</button>
+    <select onchange="goPage(parseInt(this.value))">
+      ${Array.from({length:total},(_,i)=>`<option value="${i}" ${i===page?'selected':''}>Jahr ${i+1}</option>`).join('')}
+    </select>`;
+}
+
+function goPage(p){page=p;renderTable();}
+
+function renderCharts(){
+  const yearly=[];
+  for(let y=0;y<30;y++){
+    const idx=(y+1)*12-1;
+    if(idx<planData.length)yearly.push(planData[idx]);
+  }
+  const labels=yearly.map((_,i)=>'J'+(i+1));
+  document.getElementById('charts').innerHTML=`
+    <div class="chart-box"><h3>Cashflow kumuliert (€)</h3><div style="position:relative;height:220px"><canvas id="c1"></canvas></div></div>
+    <div class="chart-box"><h3>Restschuld &amp; Immowert (€)</h3><div style="position:relative;height:220px"><canvas id="c2"></canvas></div>
+      <div class="legend">
+        <span><span class="legend-line" style="background:#E24B4A"></span>Restschuld</span>
+        <span><span class="legend-line" style="background:#1D9E75"></span>Immo-Wert</span>
+        <span><span class="legend-line" style="background:#378ADD"></span>Netto-Vermögen</span>
+      </div>
+    </div>`;
+
+  if(chartCf){chartCf.destroy();chartCf=null;}
+  if(chartRest){chartRest.destroy();chartRest=null;}
+
+  chartCf=new Chart(document.getElementById('c1'),{
+    type:'bar',
+    data:{labels,datasets:[{
+      label:'Kum. CF',
+      data:yearly.map(r=>Math.round(r.kum_cf)),
+      backgroundColor:yearly.map(r=>r.kum_cf>=0?'#1D9E75':'#E24B4A'),
+      borderRadius:3,borderSkipped:false
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:10}}},y:{ticks:{callback:v=>fmtK(v)}}}}
+  });
+
+  chartRest=new Chart(document.getElementById('c2'),{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'Restschuld',data:yearly.map(r=>Math.round(r.restschuld)),borderColor:'#E24B4A',backgroundColor:'transparent',tension:.4,pointRadius:0,borderWidth:1.5},
+      {label:'Immo-Wert',data:yearly.map(r=>Math.round(r.immowert)),borderColor:'#1D9E75',backgroundColor:'transparent',tension:.4,pointRadius:0,borderWidth:1.5},
+      {label:'Netto-Verm.',data:yearly.map(r=>Math.round(r.nettoverm)),borderColor:'#378ADD',backgroundColor:'transparent',tension:.4,pointRadius:0,borderWidth:1.5,borderDash:[4,3]}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:10}}},y:{ticks:{callback:v=>fmtK(v)}}}}
+  });
+}
+
+function exportCSV(){
+  if(!planData.length)return;
+  const hdr=COLS.join(';');
+  const rows=planData.map(r=>[r.m,r.miete,r.rate,r.zinsanteil,r.tilgung,r.st_m,r.cf,r.kum_cf,r.restschuld,r.immowert,r.nettoverm,r.gesamtgew]
+    .map(v=>typeof v==='number'?v.toFixed(2):v).join(';'));
+  const csv='\uFEFF'+hdr+'\n'+rows.join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='tilgungsplan.csv';a.click();
+}
+
+berechnen();
+</script>
+</body>
+</html>
